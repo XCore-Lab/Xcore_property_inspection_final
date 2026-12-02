@@ -136,6 +136,9 @@ General-purpose detectors are trained on everyday objects like cars, people and 
 - **Data-efficient.** It adapts well from small datasets, which matters because defect images are rare and costly to label.
 - **Lightweight to train.** It can be fine-tuned on a laptop-class GPU, with no large compute cluster needed.
 
+> 📦 **Full training code, data pipeline and results:**
+> [janithaDassanayake/xcore_paligemma2_defect_finetune](https://github.com/janithaDassanayake/xcore_paligemma2_defect_finetune)
+
 ### How PaliGemma 2 detects
 
 PaliGemma 2 does not have a detection head. It *writes* boxes as text. The prompt is `detect door scratch ; wall hole ; …` and the answer is four location tokens per box, followed by the name:
