@@ -1,0 +1,12 @@
+body { background:#f7f6f0;color:#24352e; }
+main { max-width:980px;background:#fffefa; }
+header.doc { border-top:7px solid #20594c;border-bottom:1px solid #bdccc0;padding:25px 0 18px; }
+header.doc h1 { color:#173e34;letter-spacing:-.04em;font:500 clamp(28px,4vw,43px)/1.1 Georgia,serif;text-transform:none; }
+.print-action { float:right;margin:0 0 10px 12px;border:0;background:#184e43;color:#fff;border-radius:7px;padding:10px 14px;cursor:pointer; }
+.report-grade { font-size:16px;color:#184e43;font-weight:650; }
+.report-evidence { display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px; }
+.report-evidence figure { margin:0;break-inside:avoid; }
+.report-evidence img { width:100%;height:110px;object-fit:contain;background:#eff1ea; }
+.report-evidence figcaption { font-size:13px; }
+@media print { .print-action {display:none} body,main { background:white; } figure,.issue { break-inside:avoid; } }
+@media(max-width:600px) { main {padding:16px;} .print-action {float:none;margin:0 0 12px;} }

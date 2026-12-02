@@ -1,0 +1,24 @@
+substitutions:
+  _APP_TORCH: cu124
+steps:
+  - name: gcr.io/cloud-builders/gcloud
+    entrypoint: bash
+    args:
+      - -ceu
+      - |
+        if [[ "${_TARGET}" == worker && -f remote-weights.txt ]]; then
+          while read -r digest source destination; do
+            mkdir -p "$$(dirname "$$destination")"
+            gcloud storage cp "gs://${_BUILD_BUCKET}/models/$$source" "$$destination"
+            echo "$$digest  $$destination" | sha256sum -c -
+          done < remote-weights.txt
+        fi
+  - name: gcr.io/cloud-builders/docker
+    env: [DOCKER_BUILDKIT=1]
+    args: [build, --build-arg, 'APP_TORCH=${_APP_TORCH}', --target, '${_TARGET}', --tag, '${_IMAGE}', .]
+images: ['${_IMAGE}']
+options:
+  machineType: E2_HIGHCPU_8
+  diskSizeGb: 200
+  logging: CLOUD_LOGGING_ONLY
+timeout: 10800s

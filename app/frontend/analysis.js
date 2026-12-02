@@ -50,12 +50,11 @@
 
   window.renderAnalysis = function (el, a, o = {}) {
     if (!a) {
-      el.innerHTML = `<div class="an-none"><p>${esc(o.emptyText || "No Gemini analysis yet.")}</p>
+      el.innerHTML = `<div class="an-none"><p>${esc(o.emptyText || "No inspection summary yet.")}</p>
         ${o.onRegenerate ? `<button type="button" class="an-gen">Generate analysis</button>` : ""}</div>`;
     } else {
       el.innerHTML = tabsHtml(a) + `<div class="an-body">${body(a, o)}</div>
-        <div class="an-foot"><span>Written by ${esc(a.model || "Gemini")}${a.generated_at ? " · " + esc(when(a.generated_at)) : ""} ·
-          explains, but does not change, the rule-engine results</span>
+        <div class="an-foot"><span>Inspection summary${a.generated_at ? " · " + esc(when(a.generated_at)) : ""}</span>
           ${o.onRegenerate ? `<button type="button" class="an-gen ghost">Regenerate</button>` : ""}</div>`;
       el.querySelectorAll(".an-tabs button").forEach((b) => b.onclick = () => {
         el.querySelectorAll(".an-tabs button").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-selected", x === b); });
@@ -64,11 +63,11 @@
     }
     const g = el.querySelector(".an-gen");
     if (g && o.onRegenerate) g.onclick = async () => {
-      g.disabled = true; g.classList.add("busy"); g.textContent = "Gemini is writing…";
+      g.disabled = true; g.classList.add("busy"); g.textContent = "Preparing summary…";
       try { await o.onRegenerate(); }
       catch (e) { g.disabled = false; g.classList.remove("busy"); g.textContent = "Try again";
         let m = el.querySelector(".an-err"); if (!m) { m = document.createElement("p"); m.className = "an-err"; el.appendChild(m); }
-        m.textContent = e.message || String(e); }
+        m.textContent = "The summary could not be prepared. Please try again."; }
     };
   };
 })();

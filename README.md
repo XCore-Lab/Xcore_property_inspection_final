@@ -119,7 +119,7 @@ Once the record is complete, Gemini writes a summary, possible causes for each f
 
 ![Gemini property analysis](docs/media/05-gemini-property-analysis.jpg)
 
-*Gemini analysis card from the prototype.*
+*Gemini analysis card in the app.*
 
 ---
 
@@ -528,21 +528,21 @@ After this the app uses all four models from these folders, offline.
 copy app\.env.example app\.env
 ```
 
-The key can be typed into `app\.env` (`PI_GEMINI_API_KEY=`) or, more easily, pasted in the app itself in Step 5.
+Type the key into `app\.env` (`PI_GEMINI_API_KEY=`) before the first start.
 
 ### Step 5 — Start the app
 
 Double-click **`START_APP.bat`** (or run it from the Command Prompt). Keep the black window open; the browser opens the app at http://127.0.0.1:8765. Closing the window stops the app.
 
-On the first start, open **Models & settings**, paste the Gemini API key and press **Save**.
+The app reads the Gemini key from `app\.env` when it starts.
 
 ### Step 6 — Inspect a video
 
-1. Open **Video walkthroughs → New walkthrough**.
+1. Open **Walkthroughs**. The **New walkthrough** page opens, with the **Saved walkthroughs** list.
 2. Drop a phone video of a room (about 20 seconds; `sample_videos\` is the place for your test videos).
-3. Keep **Advanced** selected and press **Map & inspect video**.
+3. Keep **Detailed inspection** selected and press **Map & inspect video**.
 4. Follow the progress on the page. A new video goes through the 3D build (about 25 minutes), the photoreal 3D (about 35 minutes) and the AI inspection (5–20 minutes) on a 6 GB laptop GPU.
-5. Click the walkthrough's card to open its results: the grade banner, the list of findings, the 3D model with the findings pinned on it, the coverage map and the report. Clicking a finding moves the 3D view to where the camera stood when it saw that defect and shows the real video frame.
+5. Click the walkthrough's card to open its results: the grade banner, the list of findings, the 3D model with the findings pinned on it, the coverage map and the report. The results open on **Inspection evidence** with **Recorded frame** selected: clicking a finding shows the real video frame of that defect. In **3D view**, clicking a finding moves the 3D view to that defect.
 
 **New inspection** inspects a single photo in the same way, without the 3D part.
 
@@ -555,11 +555,11 @@ cd app
 venv\Scripts\python.exe scripts\inspect_walkthrough.py --video ..\sample_videos\00002.mp4 --run-slam
 ```
 
-The results are written to `app\data\` and appear in the app under **Video walkthroughs**.
+The results are written to `app\data\` and appear in the app under **Walkthroughs**.
 
 ### Settings
 
-All settings are in `app\.env` (`PI_<NAME>=value`) or on the **Models & settings** page.
+All settings are in `app\.env` (`PI_<NAME>=value`).
 
 | Setting | Meaning | Default |
 |---|---|---|
@@ -592,6 +592,7 @@ detector\                  PaliGemma 2 defect detector (own environment)
   pg_common.py             model loading, tiled inference, box decoding
   models\paligemma2_grades\  the defect adapter
   hf_cache\                PaliGemma 2 base model (Step 3)
+deploy\cloudrun\           Cloud Run package: web service, GPU job, password sign-in page, build and deploy scripts
 docs\                      pictures and videos of this document
 sample_videos\             test videos
 ```

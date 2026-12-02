@@ -30,10 +30,9 @@ For a video, the 3D engine first builds the room model and picks the keyframes t
 
 | Page | Use |
 |---|---|
-| **Dashboard** | walkthroughs by grade, recent work |
-| **Video walkthroughs** | upload a video, follow progress, open the results page (grade banner, findings, 3D model, coverage, report) |
+| **Inspections** | walkthroughs by grade, recent work |
+| **Walkthroughs** | upload a video, follow progress, open the results page (grade banner, findings, 3D model, coverage, report) |
 | **New inspection** | inspect a single photo |
-| **Models & settings** | Gemini key, detector, thresholds |
 
 ## Folders
 

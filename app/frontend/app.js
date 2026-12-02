@@ -5,15 +5,14 @@ const STATE_LABEL = { DETECTED: "Detected", NEEDS_REVIEW: "Needs review", UNKNOW
                       MANUAL_CHECK_REQUIRED: "Manual check", NOT_DETECTED: "No visible damage" };
 const LOST = "Lost connection to the server — this job is no longer being tracked. Reload the page once the server is reachable again.";
 const STAGES = ["queued", "scene", "localization", "verification", "reporting", "analysis"];
-let file = null, current = null, pollTimer = null, pollingId = null, clockTimer = null, lastHealth = null;
+let file = null, current = null, pollTimer = null, pollingId = null, clockTimer = null;
 // One progress card, two possible jobs (a photo inspection and a video walkthrough can run at the same time):
 // each job keeps its own state and the card is repainted for whichever job owns the current view.
 const runState = { photo: { t0: 0 }, walk: { t0: 0 } };
 let panelOwner = null;
-const STAGE_LABEL = { queued: "Waiting in queue", scene: "Gemini: identifying room & components", localization: "PaliGemma 2: locating defects",
-                      verification: "Gemma 4: verifying close-ups", validation: "Gemini: second opinion",
-                      reporting: "Rule engine & risk", analysis: "Gemini: writing the analysis" };
-const PHOTO_NOTE = "Gemini identifies the room, then PaliGemma 2 and Gemma 4 find and verify defects on the local GPU — usually 20–60 s per image (longer if the queue is busy).";
+const STAGE_LABEL = { queued: "Queued", scene: "Identifying visible areas", preprocessed: "Preparing the photo", localization: "Locating possible defects",
+  verification: "Reviewing close-ups", validation: "Checking the evidence", reporting: "Assessing risk", analysis: "Preparing report" };
+const PHOTO_NOTE = "Your results will appear here when the inspection is ready.";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const pill = (st) => `<span class="pill ${esc(st)}">${esc(STATE_LABEL[st] || st)}</span>`;
@@ -39,12 +38,13 @@ function api(path, opts = {}) {
   if (apiKey) headers.set("X-API-Key", apiKey);
   return fetch(path.startsWith("/api/") ? path : API + path, { cache: "no-store", ...opts, headers });
 }
-function errText(r, j) {
-  let d = j && j.detail;
-  if (d && typeof d !== "string") d = JSON.stringify(d);
-  if (r.status === 401 || r.status === 403) { $("key-box").hidden = false; return "API key required or invalid — enter it in the sidebar (System status)."; }
-  if (r.status === 502) return "Gemini error: " + (d || "the model did not answer — try again.");
-  return d || r.statusText || `HTTP ${r.status}`;
+function errText(r) {
+  if (r.status === 401 || r.status === 403) return "Your session could not be verified. Sign in and try again.";
+  if (r.status === 404) return "This record is no longer available.";
+  if (r.status === 413) return "This file is too large. Choose a smaller file and try again.";
+  if ([400, 415, 422].includes(r.status)) return "Check the file format and inspection details, then try again.";
+  if (r.status === 429) return "Please wait a little before trying again.";
+  return "The request could not be completed. Please try again.";
 }
 async function apiJson(path, opts) {
   const r = await api(path, opts);
@@ -77,13 +77,6 @@ function fmtDate(v, short) {
 const flagIcon = (lvl) => lvl === "high" || lvl === "medium"
   ? `<span class="flag ${lvl}" title="Evidence integrity: ${esc(lvl)}" aria-label="Evidence integrity ${esc(lvl)}">⚑</span>` : "";
 const covPct = (c) => c == null ? null : typeof c === "object" ? c.inspectable_pct ?? null : c;
-function prettyModel(m) {
-  const s = String(m || "").split(/\s+/)[0];
-  if (/^gemini/i.test(s)) return s.split("-").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
-  if (/^gemma-?4/i.test(s)) return s.replace(/^gemma-?4-?/i, "Gemma 4 ");
-  return s || "?";
-}
-
 // Gemini answers: small, safe markdown subset - escape first, then headings, bullets (- * 1.), bold, italics, rules.
 function mdLite(s) {
   let out = "", list = "";
@@ -168,13 +161,10 @@ async function init() {
     document.querySelectorAll(".viewer-tabs button").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-selected", x === b); });
     if (current) $("r-img").src = withKey(`${API}/inspection/${current.inspection_id}/image/${b.dataset.kind}?t=${Date.now()}`);
   });
-  $("btn-json").onclick = () => { const d = $("json-box"); d.open = !d.open; if (d.open) d.scrollIntoView({ behavior: "smooth" }); };
   $("btn-summary").onclick = genSummary;
   $("ask-form").onsubmit = ask;
   $("suggest").querySelectorAll("button").forEach((b) => b.onclick = () => { $("ask-q").value = b.textContent; $("ask-form").requestSubmit(); });
   $("pf-refresh").onclick = portfolio;
-  initSettings();
-  renderFlow(null);
   window.onhashchange = route;
   route();
 
@@ -182,7 +172,7 @@ async function init() {
     const tax = await apiJson("/taxonomy");
     for (const r of tax.rooms) $("room").add(new Option(r.label, r.key));
     for (const c of tax.components) $("component").add(new Option(c.label, c.key));
-  } catch (e) { showError("Cannot reach backend: " + e.message); }
+  } catch (e) { showError("Could not load inspection options. " + e.message); }
 }
 
 function refreshAll() { health(); walks(); loadHistory(); if (currentView === "dashboard") portfolio(); }
@@ -194,7 +184,7 @@ function parseRoute() {
   if (/^INS-\d+$/i.test(h)) h = "inspection/" + h;            // legacy links (#INS-0006)
   if (h === "portfolio") h = "dashboard";
   const [view, id] = h.split("/");
-  return { view: ["dashboard", "inspect", "walkthroughs", "inspection", "settings"].includes(view) ? view : "dashboard", id: id || null };
+  return { view: ["dashboard", "inspect", "walkthroughs", "inspection"].includes(view) ? view : "dashboard", id: id || null };
 }
 function go(hash) { if (location.hash !== hash) location.hash = hash; else route(); }
 
@@ -205,8 +195,8 @@ function route() {
   if (r.view === "inspection" && !r.id) { go("#/dashboard"); return; }
   const changed = r.view !== currentView || r.id !== currentRouteId;
   currentView = r.view; currentRouteId = r.id;
-  for (const v of ["dashboard", "inspect", "walkthroughs", "inspection", "settings"]) $("view-" + v).hidden = v !== r.view;
-  for (const v of ["dashboard", "inspect", "walkthroughs", "settings"]) {
+  for (const v of ["dashboard", "inspect", "walkthroughs", "inspection"]) $("view-" + v).hidden = v !== r.view;
+  for (const v of ["dashboard", "inspect", "walkthroughs"]) {
     const on = v === r.view || (v === "dashboard" && r.view === "inspection");
     $("nav-" + v).classList.toggle("on", on);
     if (on) $("nav-" + v).setAttribute("aria-current", "page"); else $("nav-" + v).removeAttribute("aria-current");
@@ -216,9 +206,8 @@ function route() {
   if (r.view === "dashboard") { portfolio(); renderRecent(); renderWalkCards(); }
   if (r.view === "walkthroughs") renderWalkCards();
   if (r.view === "inspection") openInspection(r.id);
-  if (r.view === "settings") loadSettings();
-  document.title = { dashboard: "Dashboard", inspect: "New inspection", walkthroughs: "Video walkthroughs",
-                     inspection: r.id || "Inspection", settings: "Models & settings" }[r.view] + " · Property Inspection AI";
+  document.title = { dashboard: "Inspections", inspect: "New inspection", walkthroughs: "Video walkthroughs",
+                     inspection: r.id || "Inspection" }[r.view] + " · Property Inspection AI";
   placeRunning();
 }
 
@@ -252,43 +241,12 @@ function pick(f) {
 async function health() {
   const el = $("health");
   try {
-    const r = await api("/health");
-    const h = await r.json();
-    lastHealth = h;
-    const v = h.vlm || {}, c = h.cloud || {}, sc = h.scene || {}, val = h.validator || null, loc = h.localizer || {};
-    const mode = typeof c.gemini === "string" && c.gemini ? c.gemini : sc.mode;
-    el.className = "health ok"; el.textContent = "Online";
-    const rows = [
-      [prettyModel(sc.model || "gemini"), h.gemini_configured === false ? "no key" : "cloud", h.gemini_configured !== false, `Scene: ${sc.model || "?"}${mode ? " via " + mode : ""}`],
-      [prettyModel(loc.model || "PaliGemma 2"), loc.loaded ? "GPU · loaded" : "GPU", loc.available !== false, `Localizer: ${loc.model || "?"} (${loc.backend || ""})`],
-      [prettyModel(v.model || "Gemma 4"), v.running ? "GPU · loaded" : "GPU", v.available !== false, `Verifier: ${v.model || "?"} (${v.backend || ""})`],
-    ];
-    if (val && val.model && val.model !== sc.model) rows.push([prettyModel(val.model), "cloud", true, `Second opinion: ${val.model}`]);
-    $("models").innerHTML = rows.map(([n, where, on, tip]) =>
-      `<li title="${esc(tip)}"><span class="dot ${on ? "on" : ""}"></span><span class="nm">${esc(n)}</span><span class="where">${esc(where)}</span></li>`).join("");
-    if (h.vram_total_mb) {
-      $("vram").hidden = false;
-      $("gpu-name").textContent = String(h.gpu || "GPU").replace(/^NVIDIA\s+(GeForce\s+)?/i, "").replace(/\s+Laptop GPU$/i, "");
-      $("vram-txt").textContent = `${((h.vram_used_mb || 0) / 1024).toFixed(1)} / ${(h.vram_total_mb / 1024).toFixed(1)} GB`;
-      $("vram-bar").style.width = `${Math.min(100, 100 * (h.vram_used_mb || 0) / h.vram_total_mb).toFixed(1)}%`;
-    } else $("vram").hidden = true;
-    const running = Array.isArray(h.running) ? h.running.length : h.running || 0;
-    $("queue-txt").textContent = `Queue ${h.queue || 0}${running ? ` · ${running} running` : ""}${h.gpu ? "" : " · no GPU"}`;
-    const on = (label, val2) => `${label}: ${val2 ? `on (${val2})` : "off"}`;
-    el.title = ["Google Cloud integrations", on("• Cloud Storage bucket", c.gcs_bucket), on("• BigQuery dataset", c.bigquery_dataset),
-      on("• Pub/Sub topic", c.pubsub_topic), c.project ? `• Project: ${c.project}` : null,
-      `• Gemini: ${sc.model || "?"}${mode ? " via " + mode : ""}`,
-      h.gpu ? `GPU: ${h.gpu}` : "GPU: none (photos only)",
-      `API key: ${h.auth ? "required" : "not required"}`, running ? `Running jobs: ${running}` : null].filter(Boolean).join("\n");
-    if (h.auth) $("key-box").hidden = false; else if (!apiKey) $("key-box").hidden = true;
-    $("pf-bq").textContent = c.bigquery_dataset ? ` (${c.bigquery_dataset})` : "";
-    $("pf-bq-line").hidden = !c.bigquery_dataset;
-    const noKey = h.gemini_configured === false && !/^mock/i.test(sc.backend || "");
-    $("gemini-banner").hidden = !noKey || currentView === "settings";
-    $("nav-settings-warn").hidden = !noKey;
-    renderFlow(h);
-    if (currentView === "settings") renderSys(h);
-  } catch { el.className = "health bad"; el.textContent = "Offline"; el.title = "Backend not reachable"; lastHealth = null; renderFlow(null); }
+    const response = await api("/health");
+    if (!response.ok) throw new Error();
+    const state = await response.json();
+    $("key-box").hidden = !state.auth;
+    el.textContent = "Online"; el.className = "health ok";
+  } catch { el.textContent = "Offline"; el.className = "health bad"; }
 }
 
 // ---- photo inspection: submit, progress, polling ---------------------------------------------------
@@ -318,7 +276,7 @@ async function submit(e) {
 function startRunning() {
   runState.photo = { t0: Date.now(), img: runState.photo.img, prog: null, stageText: "" };
   $("go").disabled = true; $("go").classList.add("busy"); $("go").lastChild.textContent = "Inspecting…";
-  photoStage = null; setProgress("photo", 0, "Starting", 0, null);
+  resetProgress();
   if (panelOwner === "photo") paintOwner("photo");
   placeRunning();
   startClock();
@@ -330,15 +288,14 @@ function paintOwner(kind) {
   $("run-title").textContent = walk ? `Processing “${st.name || "walkthrough"}”` : "Inspecting photo";
   $("run-note").textContent = walk ? WALK_NOTE : PHOTO_NOTE;
   $("photo-steps").hidden = walk; $("walk-steps").hidden = !walk;
-  $("run-log").hidden = !walk; $("run-log").textContent = st.log || "starting…";
   $("run-img").hidden = walk;
   if (!walk && st.img && $("run-img").getAttribute("src") !== st.img) $("run-img").src = st.img;
   if (walk && st.videoUrl) { if (v.getAttribute("src") !== st.videoUrl) v.src = st.videoUrl; v.hidden = false; v.play().catch(() => {}); }
   else { v.hidden = true; v.pause(); }
   $("run-scan").hidden = walk && !st.videoUrl;
   $("run-stage").textContent = st.stageText || (walk ? "Starting" : "Queued");
-  $("scan-tag").textContent = st.stageText || (walk ? "Processing" : "AI analysing photo");
-  if (st.prog) paintProgress(...st.prog); else resetProgress();
+  $("scan-tag").textContent = st.stageText || (walk ? "Processing" : "Reviewing photo");
+  resetProgress();
   tickClock();
 }
 
@@ -354,39 +311,9 @@ const fmtDur = (s) => {
   return m < 60 ? `${m} min ${String(s % 60).padStart(2, "0")} s` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`;
 };
 
-// Fill the progress bar with a real percentage + elapsed / remaining time (stored per job, painted for the owner).
-function setProgress(kind, pct, label, elapsedS, etaS) {
-  runState[kind].prog = [pct, label, elapsedS, etaS];
-  if (panelOwner === kind) paintProgress(pct, label, elapsedS, etaS);
-}
-function paintProgress(pct, label, elapsedS, etaS) {
-  pct = Math.max(0, Math.min(100, pct));
-  const bar = $("run-bar");
-  bar.classList.add("det"); bar.querySelector("span").style.width = pct.toFixed(1) + "%";
-  const eta = etaS == null ? "" : etaS > 0 ? `<span>about <b>${fmtDur(etaS)}</b> left</span>` : "";
-  $("run-progress").innerHTML = `<span><b>${Math.floor(pct)}%</b></span>` + (label ? `<span>${esc(label)}</span>` : "") +
-    `<span>${fmtDur(elapsedS)} elapsed</span>` + eta;
-}
-
 function resetProgress() {
-  const bar = $("run-bar");
-  bar.classList.remove("det"); bar.querySelector("span").style.width = "";
-  $("run-progress").innerHTML = "";
-}
-
-// Photo inspections: % from the stage + typical stage durations, interpolated inside the running stage.
-const PHOTO_STAGE_S = { queued: 1, scene: 4, localization: 12, verification: 15, validation: 5, reporting: 1, analysis: 10 };
-let photoStage = null, photoStageT = 0;
-function photoProgress(stage) {
-  if (stage === "preprocessed") stage = "scene";
-  if (stage !== photoStage) { photoStage = stage; photoStageT = Date.now(); }
-  const i = Math.max(0, STAGES.indexOf(stage));
-  const total = STAGES.reduce((a, s) => a + PHOTO_STAGE_S[s], 0);
-  const before = STAGES.slice(0, i).reduce((a, s) => a + PHOTO_STAGE_S[s], 0);
-  const inStage = (Date.now() - photoStageT) / 1000, exp = PHOTO_STAGE_S[STAGES[i]];
-  const frac = Math.min(0.95, inStage / exp);
-  const left = exp * (1 - frac) + total - before - exp + Math.max(0, inStage - exp) * 0.5;
-  setProgress("photo", 100 * (before + frac * exp) / total, `Step ${i + 1} of ${STAGES.length}`, (Date.now() - runState.photo.t0) / 1000, left);
+  $("run-bar").classList.remove("det");
+  $("run-progress").textContent = "";
 }
 
 function tickClock() {
@@ -420,9 +347,9 @@ function poll(id) {
         else toast(`Inspection <b>${esc(id)}</b> is ready — <a href="#/inspection/${esc(id)}">open results</a>`);
         return;
       }
-      if (ins.status === "failed") { stopRunning(); showError("Inspection failed: " + ins.error); loadHistory(); return; }
+      if (ins.status === "failed") { stopRunning(); showError("The photo could not be inspected. Check the image and try again."); loadHistory(); return; }
       setStage(ins.stage || "queued");
-      photoProgress(ins.stage || "queued");
+
     } catch (e) {                       // server gone (stopped / crashed): stop the animation
       if (++fails >= 8) { stopRunning(); showError(LOST); return; }
     }
@@ -437,7 +364,7 @@ function setStage(stage) {
     li.classList.toggle("done", i < idx); li.classList.toggle("active", i === idx);
   });
   const key = STAGES[Math.min(idx, STAGES.length - 1)];
-  setStageText("photo", STAGE_LABEL[key] || key);
+  setStageText("photo", STAGE_LABEL[key] || "Processing photo");
 }
 
 function showPendingHero(id) {
@@ -460,7 +387,7 @@ async function load(id) {
   catch (e) { if (currentRouteId === id) { showError(e.message); $("r-meta").textContent = "Not available."; } return; }
   if (currentRouteId !== id) return;
   if (ins.status === "done") render(ins);
-  else if (ins.status === "failed") { showError("Inspection failed: " + (ins.error || "unknown error")); $("r-meta").textContent = "This inspection failed."; }
+  else if (ins.status === "failed") { showError("This inspection could not be completed. Start a new inspection to try again."); $("r-meta").textContent = "This inspection failed."; }
   else if (pollingId !== id) {
     if (pollingId && pollingId !== "upload") { showPendingHero(id); return; }
     showPendingHero(id);
@@ -475,7 +402,6 @@ function render(ins) {
   hideError();
   $("results").hidden = false;
   const risk = ins.risk || null;
-  const t = ins.timings || {}, f1 = (x) => x == null ? "?" : Number(x).toFixed(1);
   const cur = risk && risk.repair_cost && risk.repair_cost.currency;
   $("r-crumb").textContent = ins.inspection_id;
   $("r-title").textContent = ins.source_image || `${ins.room_label || "Room"} — ${ins.inspection_id}`;
@@ -484,7 +410,6 @@ function render(ins) {
     ins.property_id ? [ "pin", `Property ${ins.property_id}` ] : null,
     ins.property_value ? [ "coin", `Value ${money(ins.property_value, cur)}` ] : null,
     ins.created_at ? [ "clock", fmtDate(ins.created_at) ] : null,
-    t.total_s != null ? [ "spark", `${f1(t.total_s)} s` + (t.scene_s != null ? ` (scene ${f1(t.scene_s)} · locate ${f1(t.localization_s)} · verify ${f1(t.verification_s)})` : "") ] : null,
   ].filter(Boolean);
   $("r-meta").innerHTML = meta.map(([i, txt]) => `<span>${icon(i)}${esc(txt)}</span>`).join("");
   const dets = ins.detections || [], rejected = ins.rejected || [];
@@ -510,7 +435,7 @@ function render(ins) {
   const base = `${API}/inspection/${ins.inspection_id}`;
   $("r-img").src = withKey(`${base}/image/annotated?t=${Date.now()}`);
   $("btn-report").href = withKey(`${base}/report?format=html`);
-  $("btn-md").href = withKey(`${base}/report?format=md`);
+  $("btn-text").href = withKey(`${base}/report?format=txt`);
 
   $("risk-card").hidden = !risk;
   $("risk").innerHTML = risk ? riskHtml(risk) : "";
@@ -522,7 +447,7 @@ function render(ins) {
   $("issues-count").textContent = dets.length ? `· ${dets.length}` : "";
   $("issues").innerHTML = dets.length ? dets.map((d) => issueHtml(d, base)).join("")
     : `<div class="empty-state">${icon("check", 22)}<br>No visible defects were confirmed.${rejected.length
-      ? ` ${rejected.length} candidate${rejected.length > 1 ? "s were" : " was"} rejected by verification — see “With rejected”.` : ""}</div>`;
+      ? ` ${rejected.length} candidate${rejected.length > 1 ? "s were" : " was"} rejected by verification.` : ""}</div>`;
 
   $("components").innerHTML = (ins.components || []).map((c) =>
     `<tr><td class="cell-main">${esc(c.label)}</td><td>${esc(c.visible_summary)}</td><td>${pill(c.visible_state)}</td></tr>`).join("")
@@ -533,9 +458,7 @@ function render(ins) {
     : `<li class="muted">None for the visible components.</li>`;
   $("unk-h").hidden = !unknown.length;
   $("unknown").innerHTML = unknown.map((u) => `<li>${esc(u)}</li>`).join("");
-  $("json").textContent = "";
-  apiJson(`/inspection/${ins.inspection_id}/result`)
-    .then((j) => { $("json").textContent = JSON.stringify(j, null, 2); }).catch(() => {});
+
   $("disclaimer").textContent = ins.disclaimer || "";
   markHistory();
 }
@@ -543,7 +466,7 @@ function render(ins) {
 function secondOpinionHtml(v) {
   if (!v) return "";
   const ok = v.agrees === true, bad = v.agrees === false;
-  const head = ok ? "Gemini second opinion agrees" : bad ? "Gemini second opinion disputes this" : "Gemini second opinion inconclusive";
+  const head = ok ? "Evidence review agrees" : bad ? "Evidence review disputes this" : "Evidence review inconclusive";
   const why = [v.description, bad && v.alternative ? `Likely: ${v.alternative}` : ""].filter(Boolean).map(esc).join(" · ");
   return `<div class="so ${ok ? "agree" : bad ? "dispute" : ""}"><span class="so-i" aria-hidden="true">${ok ? "✔" : bad ? "✖" : "?"}</span>
     <span><b>${head}</b>${why ? ` — ${why}` : ""}</span></div>`;
@@ -553,7 +476,7 @@ function issueHtml(d, base) {
   const no = esc(String(d.issue_id).split("-").pop());
   const sev = d.defect && d.defect.severity;
   return `<article class="issue ${esc(d.state)}">
-    <img src="${esc(withKey(`${base}/image/crop-${d.issue_id}`))}" alt="Close-up of finding ${no}: ${esc(d.component_label)} ${esc(d.defect.label)}" loading="lazy">
+    <a href="${esc(withKey(`${base}/image/crop-${d.issue_id}`))}" target="_blank" rel="noopener"><img src="${esc(withKey(`${base}/image/crop-${d.issue_id}`))}" alt="Close-up of finding ${no}: ${esc(d.component_label)} ${esc(d.defect.label)}" loading="lazy"></a>
     <div style="min-width:0">
       <div class="issue-top"><h4><span class="no">#${no}</span>${esc(d.component_label)} · ${esc(d.defect.label)}</h4>
         <div class="chips">${pill(d.state)}${sev ? `<span class="chip sev ${esc(sev)}">${esc(sev)}</span>` : ""}</div></div>
@@ -638,10 +561,8 @@ function integrityHtml(g) {
 
 // ---- Gemini analysis (auto after each inspection; regenerate on demand) ----------------------------
 function paintAnalysis(ins) {
-  const err = (ins.options || {}).ai_analysis_error;
   renderAnalysis($("analysis"), ins.ai_analysis, {
-    emptyText: err ? `Gemini analysis failed: ${err}` : lastHealth && lastHealth.gemini_configured === false
-      ? "Add the Gemini API key in Models & settings, then generate the analysis." : "No Gemini analysis yet.",
+    emptyText: "The inspection summary is not available yet.",
     onRegenerate: async () => {
       const id = ins.inspection_id;
       const j = await apiJson(`/inspection/${id}/analysis?refresh=true`, { method: "POST" });
@@ -670,7 +591,7 @@ async function genSummary() {
   if (!current) return;
   const id = current.inspection_id, b = $("btn-summary");
   $("ask-err").hidden = true;
-  busy(b, true, "Gemini is writing…");
+  busy(b, true, "Preparing summary…");
   try {
     const j = await apiJson(`/inspection/${id}/summary`, { method: "POST" });
     if (!current || current.inspection_id !== id) return;
@@ -688,7 +609,7 @@ async function ask(e) {
   const id = current.inspection_id;
   const item = document.createElement("div");
   item.className = "qa-item";
-  item.innerHTML = `<div class="q">${esc(q)}</div><div class="a md"><span class="mini-spin"></span>Gemini is thinking…</div>`;
+  item.innerHTML = `<div class="q">${esc(q)}</div><div class="a md"><span class="mini-spin"></span>Checking the inspection…</div>`;
   $("qa").appendChild(item);
   $("suggest").hidden = true;
   $("ask-q").value = ""; $("ask-q").disabled = true; busy($("ask-go"), true, "Ask");
@@ -770,7 +691,7 @@ function renderRecent() {
   if (!histItems) return;
   $("recent-rows").innerHTML = histItems.slice(0, 8).map((i) => `<tr class="click" tabindex="0" data-id="${esc(i.inspection_id)}">
       <td>${gradeBadge(i.grade)}</td>
-      <td><div class="cell-main">${esc(i.room || "Room")}</div><div class="cell-sub">${esc(i.inspection_id)} · ${esc(i.source_image || "")}</div></td>
+      <td><img class="record-thumb" alt="" loading="lazy" src="${esc(withKey(API + "/inspection/" + encodeURIComponent(i.inspection_id) + "/image/original"))}" onerror="this.hidden=true"><div class="cell-main">${esc(i.room || "Property photo")}</div><div class="cell-sub">${esc(i.inspection_id)} · ${esc(i.source_image || "")}</div></td>
       <td>${esc(i.property_id || "—")}</td>
       <td>${i.status && i.status !== "done" ? `<span class="chip">${esc(i.status)}</span>` : (i.n_detected || i.n_review)
         ? `${i.n_detected ? `<span class="pill DETECTED">${i.n_detected}</span> ` : ""}${i.n_review ? `<span class="pill NEEDS_REVIEW">${i.n_review}</span>` : ""}` : `<span class="muted">None</span>`}</td>
@@ -877,14 +798,14 @@ function renderPortfolio() {
 // ---- Walkthroughs ----------------------------------------------------------------------------------
 let watching = null, walkItems = null;
 const WALK_STEPS = ["upload", "slam", "coverage", "ai", "render"];
-const WALK_NOTE = "Depth Anything 3 + OpenCV SLAM run on the GPU, then the AI inspects the keyframes — usually several minutes. You can leave this page open; the results open automatically when finished.";
+const WALK_NOTE = "You can review other inspections while this walkthrough is processing.";
 
 async function walks() {
   try {
     walkItems = listOf(await apiJson("/walkthroughs"));
     renderWalkCards();
     // Re-attach to a walkthrough that is still processing (page reload, second tab, ...).
-    const run = walkItems.find((w) => w.status === "running");
+    const run = walkItems.find((w) => ["queued", "uploading", "running"].includes(w.status));
     if (run && !watching) watchWalk(run.name);
   } catch {                             // offline: don't leave stale "running" spinners in the list
     document.querySelectorAll("#walks .mini-spin, #dash-walks .mini-spin").forEach((x) => x.remove());
@@ -893,10 +814,10 @@ async function walks() {
 }
 
 function walkCardHtml(w) {
-  if (!w.url && w.status !== "running") {     // failed run: follow its log, or delete it
+  if (!w.url && !["queued", "uploading", "running"].includes(w.status)) {     // failed run: follow its log, or delete it
     return `<div class="wcard running">
       <div class="wthumb">${icon("video", 28)}<button type="button" class="del-btn" data-del-walk="${esc(w.name)}" title="Delete this walkthrough" aria-label="Delete walkthrough ${esc(w.name)}">${icon("trash", 15)}</button></div>
-      <div class="wbody"><h3>${esc(w.name)}</h3><button type="button" class="ghost" data-walk="${esc(w.name)}" style="align-self:flex-start"><span class="wstat-status">${esc(w.status)}</span> — show the log</button></div></div>`;
+      <div class="wbody"><h3>${esc(w.name)}</h3><button type="button" class="ghost" data-walk="${esc(w.name)}" style="align-self:flex-start"><span class="wstat-status">${esc(w.status)}</span> — view status</button></div></div>`;
   }
   if (!w.url) {
     return `<button type="button" class="wcard running" data-walk="${esc(w.name)}" style="text-align:left;font:inherit;padding:0;background:var(--surface);color:var(--text)">
@@ -912,12 +833,12 @@ function walkCardHtml(w) {
       <button type="button" class="del-btn" data-del-walk="${esc(w.name)}" title="Delete this walkthrough" aria-label="Delete walkthrough ${esc(w.name)}">${icon("trash", 15)}</button></div>
     ${gABC ? `<div class="wgrade gc-${gABC}"><span class="gb g-${gABC}">${gABC}</span><div><b>Grade ${gABC}</b><span class="t">${esc(w.grade_label)}</span></div></div>` : ""}
     <div class="wbody">
-      <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><h3>${esc(w.name)} <span class="mode-tag">${w.mode === "lite" ? "Lite" : w.mode === "check" ? "Coverage check" : "Advanced"}</span></h3>${icon("ext", 15)}</div>
+      <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><h3>${esc(w.name)} <span class="mode-tag">${w.mode === "lite" ? "Standard" : w.mode === "check" ? "Coverage check" : "Detailed"}</span></h3>${icon("ext", 15)}</div>
       ${w.mode === "check" ? `<span class="dec-txt ${w.complete ? "go" : "refer"}" style="align-self:flex-start">${w.complete ? "Coverage complete" : `${esc(w.gaps)} area(s) to film again`}</span>` : ""}
       ${w.decision && !gABC ? `<span class="dec-txt ${decisionCls(w.decision)}" style="align-self:flex-start">${esc(decShort(w.decision))}</span>` : ""}
-      <div class="wstats"><div><div class="k">Coverage</div><div class="v">${cov != null ? esc(cov) + "%" : "—"}</div></div>
+      <div class="wstats"><div><div class="k">Mapped coverage</div><div class="v">${cov != null ? esc(cov) + "%" : "—"}</div></div>
         <div><div class="k">Findings</div><div class="v">${esc(nf)}</div></div>
-        <div><div class="k">Rooms</div><div class="v">${Array.isArray(w.rooms) ? w.rooms.length : "—"}</div></div></div>
+        <div><div class="k">Mapped rooms</div><div class="v">${Array.isArray(w.rooms) ? w.rooms.length : "—"}</div></div></div>
       ${Array.isArray(w.rooms) && w.rooms.length ? `<span class="muted small">${esc(w.rooms.join(" · "))}</span>` : ""}
     </div></a>`;
 }
@@ -926,6 +847,12 @@ function renderWalkCards() {
   if (!walkItems) {
     $("walks").innerHTML = $("dash-walks").innerHTML = `<div class="card empty-state">Loading walkthroughs…</div>`;
     return;
+  }
+  const sample = walkItems.find(w => w.name === "grade_B" && w.url);
+  $("sample-feature").hidden = !sample;
+  if (sample) {
+    $("sample-grade").textContent = sample.grade ? "· Grade " + sample.grade : "";
+    $("sample-link").href = sample.url;
   }
   const done = walkItems.filter((w) => w.url).length;
   $("nav-walk-count").textContent = done || "";
@@ -941,7 +868,11 @@ function pickWalk() {
   const f = $("walk-file").files[0];
   $("walk-go").disabled = !f || !!watching;
   $("walk-drop-text").textContent = f ? f.name : "Drop a video here or browse";
-  if (f) $("walk-drop").classList.add("has-file");
+  $("walk-drop").classList.toggle("has-file", !!f);
+  const preview = $("walk-preview");
+  if (preview.src) URL.revokeObjectURL(preview.src);
+  preview.removeAttribute("src"); preview.hidden = !f;
+  if (f) preview.src = URL.createObjectURL(f);
 }
 
 function setWalkStep(step) {
@@ -963,12 +894,10 @@ function walkStepFromLog(lines) {
 }
 
 const cleanLine = (l) => l.replace(/\u001b\[[0-9;]*m/g, "").trim();
-const isNoise = (l) => !l || /triton|gsplat|Traceback|File "|^\s*\^|import triton|ModuleNotFoundError|warnings\.warn/i.test(l);
 
 function startWalkPanel(name, videoUrl) {
   runState.walk = { t0: Date.now(), name, videoUrl: videoUrl || null, log: "starting…", prog: null, stageText: "" };
   $("walk-go").disabled = true; $("walk-go").classList.add("busy");
-  setProgress("walk", 0, "Uploading video", 0, null);
   if (panelOwner === "walk") paintOwner("walk");
   placeRunning();
   startClock();
@@ -1006,21 +935,16 @@ function watchWalk(name, videoUrl) {
       stopWalkPanel(); $("walk-status").textContent = LOST; return;
     }
     const lines = (l.tail || []).map(cleanLine);
-    const useful = lines.filter((x) => !isNoise(x));
-    runState.walk.log = useful.slice(-6).join("\n") || "starting…";
-    if (panelOwner === "walk") $("run-log").textContent = runState.walk.log;
     $("walk-status").innerHTML = `<span class="mini-spin"></span>${esc(name)}: ${esc(l.status)}`;
-    if (l.status === "running") {
-      setWalkStep(walkStepFromLog(lines));
+    if (["queued", "uploading", "running"].includes(l.status)) {
+      setWalkStep(l.status === "running" ? walkStepFromLog(lines) : "upload");
       const p = l.progress;
       if (p) {
         runState.walk.t0 = Date.now() - p.elapsed_s * 1000;   // server clock: survives page reloads
-        setProgress("walk", p.percent, p.steps ? `Step ${p.step}/${p.steps}: ${p.phase}` : p.phase, p.elapsed_s,
-                    p.elapsed_s < 20 && !p.step ? null : p.eta_s);
+
       }
       setTimeout(tick, 4000); return;
     }
-    if (l.progress) setProgress("walk", 100, "Done", l.progress.elapsed_s, 0);
     stopWalkPanel(); walks();
     if (l.status === "done") {
       $("walk-status").innerHTML = `${esc(name)}: done — <a href="${esc(view)}" target="_blank" rel="noopener">` +
@@ -1032,7 +956,7 @@ function watchWalk(name, videoUrl) {
     } else {
       $("walk-status").textContent = l.status === "unknown"
         ? `${name}: stopped before finishing (the server was restarted). Upload the video again — finished 3D steps are reused.`
-        : `${name}: ${l.status} — ${useful.slice(-1)[0] || ""}`;
+        : `The walkthrough could not be completed. Check the video and try again.`;
     }
   };
   tick();
@@ -1064,115 +988,6 @@ async function submitWalk(e) {
     if (!r.ok) throw new Error(errText(r, j));
     watchWalk(j.name, videoUrl);
   } catch (err) { stopWalkPanel(); $("walk-status").textContent = "Failed: " + err.message; }
-}
-
-// ---- AI pipeline (dashboard) + Models & settings ---------------------------------------------------
-// One card per step; the status dot comes from /health (loaded = on the GPU right now).
-function pipelineSteps(h) {
-  const sc = (h && h.scene) || {}, loc = (h && h.localizer) || {}, v = (h && h.vlm) || {};
-  const gemOk = h ? h.gemini_configured !== false || /^mock/i.test(sc.backend || "") : null;
-  const gem = prettyModel(sc.model || "gemini-3.8-flash");
-  return [
-    { ico: "scan", step: "1 · Scene", model: gem, where: "cloud", what: "Identifies the room and its visible parts, so only relevant defects are searched for.",
-      st: h == null ? "" : gemOk ? "ok" : "bad", note: h == null ? "" : gemOk ? "key set" : "key missing" },
-    { ico: "target", step: "2 · Locate", model: prettyModel(loc.model || "PaliGemma 2"), where: "local GPU", what: "Draws boxes around every possible defect (high recall).",
-      st: h == null ? "" : loc.available === false ? "bad" : loc.loaded ? "live" : "ok", note: h == null ? "" : loc.available === false ? "not found" : loc.loaded ? "on GPU" : "ready" },
-    { ico: "check", step: "3 · Verify", model: prettyModel(v.model || "Gemma 4 E4B"), where: "local GPU", what: "Looks at each box close-up and confirms whether the defect is real.",
-      st: h == null ? "" : v.available === false ? "bad" : v.running ? "live" : "ok", note: h == null ? "" : v.available === false ? "not found" : v.running ? "on GPU" : "ready" },
-    { ico: "rules", step: "4 · Decide", model: "Rule engine", where: "no AI", what: "Detected or Needs review, risk grade A–E, perils and repair cost.",
-      st: h == null ? "" : "ok", note: h == null ? "" : "always on" },
-    { ico: "spark", step: "5 · Explain", model: gem, where: "cloud", what: "Writes the summary, analysis, action plan and report text, and answers your questions.",
-      st: h == null ? "" : gemOk ? "ok" : "bad", note: h == null ? "" : gemOk ? "key set" : "key missing" },
-  ];
-}
-
-function renderFlow(h) {
-  const el = $("flow");
-  if (!el) return;
-  el.innerHTML = pipelineSteps(h).map((s) => `<div class="fstep">
-      <div class="f-top"><span class="f-ico">${icon(s.ico)}</span><span class="f-step">${esc(s.step)}</span></div>
-      <b class="f-model">${esc(s.model)}</b>
-      <span class="f-meta"><span class="f-where">${icon(s.where === "cloud" ? "cloud" : s.where === "no AI" ? "rules" : "cpu", 12)}${esc(s.where)}</span>
-        ${s.st ? `<span class="f-st ${s.st}"><i></i>${esc(s.note)}</span>` : ""}</span>
-      <p>${esc(s.what)}</p></div>`).join("") +
-    `<div class="fstep f3d"><div class="f-top"><span class="f-ico">${icon("cube")}</span><span class="f-step">Videos · 3D</span></div>
-      <b class="f-model">Depth Anything 3 + OpenCV SLAM</b><span class="f-where">${icon("cpu", 12)}local GPU</span>
-      <p>Builds the 3D model, floor plan and coverage map. <b>Lite</b> = faster, lighter build; <b>Advanced</b> = full detail. Both use the same AI models above.</p></div>`;
-  const roles = $("roles");
-  if (roles) roles.innerHTML = el.innerHTML;
-}
-
-let settingsCache = null;
-function initSettings() {
-  $("gem-show").onclick = () => {
-    const k = $("gem-key"), show = k.type === "password";
-    k.type = show ? "text" : "password"; $("gem-show").textContent = show ? "Hide" : "Show";
-  };
-  $("gem-form").onsubmit = saveGemini;
-  $("gem-test").onclick = testGemini;
-}
-
-function gemMsg(html, cls) { const m = $("gem-msg"); m.innerHTML = html; m.className = "small " + (cls || "muted"); }
-
-function paintGemState(g) {
-  const st = $("gem-state");
-  st.className = "lvl " + (g.configured ? "Low" : "High");
-  st.textContent = g.configured ? (g.vertex ? "Vertex AI" : `Key set · ${g.key_hint}`) : "No key";
-  $("gem-key").placeholder = g.configured && !g.vertex ? `Saved (${g.key_hint}) — paste a new key to replace it` : "Paste your Gemini API key";
-  if (document.activeElement !== $("gem-model")) $("gem-model").value = g.model || "";
-  $("gem-env").textContent = g.env_file || ".env";
-}
-
-async function loadSettings() {
-  $("gemini-banner").hidden = true;
-  try {
-    settingsCache = await apiJson("/settings");
-    paintGemState(settingsCache.gemini);
-  } catch (e) { gemMsg(esc("Cannot load settings: " + e.message), "error-txt"); }
-  renderSys(lastHealth);
-}
-
-function renderSys(h) {
-  const s = settingsCache || {}, e3 = s.engine3d || {};
-  const vram = h && h.vram_total_mb ? `${((h.vram_used_mb || 0) / 1024).toFixed(1)} / ${(h.vram_total_mb / 1024).toFixed(1)} GB in use` : "";
-  const rows = [
-    ["GPU", h ? esc(h.gpu || "none found (videos need an NVIDIA GPU)") : "—"],
-    ["VRAM", esc(vram || "—")],
-    ["GPU sharing", esc(s.gpu_residency === "coexist" ? "both local models stay loaded" : "one local model on the GPU at a time (6–8 GB cards)")],
-    ["3D engine", esc(e3.da3_model ? `${e3.da3_model} · ${e3.fps} fps · up to ${e3.max_frames} frames` : "—")],
-    ["Localizer", esc(h && h.localizer ? `${h.localizer.model || "?"} (${h.localizer.backend || "?"})` : "—")],
-    ["Verifier", esc(h && h.vlm ? `${h.vlm.model || "?"} (${h.vlm.backend || "?"})` : "—")],
-    ["Second opinion", esc(s.models ? (s.models.second_opinion === "off" ? "off" : s.models.second_opinion) : "—")],
-    ["API docs", `<a href="/docs" target="_blank" rel="noopener">/docs</a>`],
-  ];
-  $("sys-kv").innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
-}
-
-async function saveGemini(e) {
-  e.preventDefault();
-  const body = {}, key = $("gem-key").value.trim(), model = $("gem-model").value.trim();
-  if (key) body.api_key = key;
-  if (model) body.model = model;
-  if (!key && !model) { gemMsg("Paste a key first."); return; }
-  busy($("gem-save"), true, "Saving…");
-  try {
-    settingsCache = await apiJson("/settings/gemini", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    paintGemState(settingsCache.gemini);
-    $("gem-key").value = ""; $("gem-key").type = "password"; $("gem-show").textContent = "Show";
-    gemMsg(`${icon("check", 13)} Saved. Click <b>Test</b> to check the connection.`, "ok-txt");
-    health();
-  } catch (err) { gemMsg(esc(err.message), "error-txt"); }
-  finally { busy($("gem-save"), false, "Save"); }
-}
-
-async function testGemini() {
-  busy($("gem-test"), true, "Testing…");
-  gemMsg(`<span class="mini-spin"></span>Calling Gemini…`);
-  try {
-    const j = await apiJson("/settings/gemini/test", { method: "POST" });
-    gemMsg(`${icon("check", 13)} Connected to <b>${esc(j.model)}</b>.`, "ok-txt");
-  } catch (err) { gemMsg(esc(err.message), "error-txt"); }
-  finally { busy($("gem-test"), false, "Test"); }
 }
 
 function showError(msg) { const e = $("error"); e.textContent = msg; e.hidden = false; }

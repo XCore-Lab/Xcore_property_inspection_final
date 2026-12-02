@@ -10,6 +10,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from backend.api.walkthrough_views import walkthrough_views
 from backend.api import assistant, inspections, reports, settings_api, walkthroughs
 from backend.config.settings import get_settings
 from backend.services import cloud_service, gpu_service
@@ -59,6 +60,7 @@ app.include_router(assistant.router)
 app.include_router(settings_api.router)
 WALK = Path(get_settings().data_dir) / "walkthrough"
 WALK.mkdir(parents=True, exist_ok=True)
+app.include_router(walkthrough_views(WALK, FRONTEND))
 app.mount("/walkthroughs", StaticFiles(directory=WALK, html=True), name="walkthroughs")
 
 

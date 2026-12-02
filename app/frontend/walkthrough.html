@@ -283,7 +283,8 @@
   @media (max-width:760px) { .gscale { width:100%; } .gscale .gs { flex:1; width:auto; } }
 </style>
 <link rel="stylesheet" href="/static/analysis.css?v=1">
-<script src="/static/analysis.js?v=1"></script>
+<link rel="stylesheet" href="/static/workspace.css?v=2">
+<script src="/static/analysis.js?v=2"></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -304,9 +305,9 @@
       <div class="meta" id="meta">Loading walkthrough…</div>
     </div>
     <div class="top-actions">
-      <a class="btn ghost" id="lnk-report" target="_blank" rel="noopener"><svg><use href="#i-doc"/></svg><span class="lbl">Report</span></a>
-      <a class="btn ghost" id="lnk-glb" download><svg><use href="#i-cube"/></svg><span class="lbl">GLB</span></a>
-      <a class="btn ghost" id="lnk-map" target="_blank" rel="noopener"><svg><use href="#i-map"/></svg><span class="lbl">Coverage PNG</span></a>
+      <a class="btn" id="lnk-report" target="_blank" rel="noopener"><svg><use href="#i-doc"/></svg><span class="lbl">Report</span></a>
+      <a class="btn ghost" id="lnk-glb" download><svg><use href="#i-cube"/></svg><span class="lbl">Download 3D</span></a>
+      <a class="btn ghost" id="lnk-map" target="_blank" rel="noopener"><svg><use href="#i-map"/></svg><span class="lbl">Coverage map</span></a>
       <button class="ghost" id="theme-btn" type="button" aria-label="Switch colour theme"><svg><use href="#i-moon"/></svg></button>
     </div>
   </div>
@@ -319,20 +320,24 @@
   <div class="row viewer">
     <section class="panel">
       <div class="panel-head">
-        <h2>3D model <span class="sub">camera path, findings, coverage</span></h2>
+        <h2>Inspection evidence</h2>
       </div>
-      <div class="tabs"><button class="on" data-g="glb" type="button">Full model</button><button data-mode="inside" id="btn-inside" type="button" hidden>Walk inside</button><button data-g="glb_gaps" type="button">Coverage gaps</button></div>
+      <div class="evidence-switch" aria-label="Evidence views">
+        <button type="button" data-evidence="frame">Recorded frame</button><button type="button" data-evidence="plan">Floor plan</button><button type="button" data-evidence="spatial">3D view</button>
+      </div>
+      <figure class="source-frame" id="source-frame"><img alt="" id="evidence-image"><figcaption id="evidence-caption"></figcaption></figure>
+      <div id="spatial-view" hidden><div class="tabs"><button class="on" data-g="glb" type="button">Full model</button><button data-mode="inside" id="btn-inside" type="button" hidden>Walk inside</button><button data-g="glb_gaps" type="button">Coverage gaps</button></div>
       <div class="mvwrap">
         <model-viewer id="mv" camera-controls touch-action="pan-y" exposure="1" tone-mapping="neutral" alt="3D model of the inspected property with numbered finding pins"
                       camera-orbit="30deg 55deg auto" field-of-view="35deg" max-field-of-view="100deg"
                       min-camera-orbit="auto 0deg 0.01m" max-camera-orbit="auto 180deg auto" interaction-prompt="none"></model-viewer>
-        <div class="mv-fallback" aria-live="polite"><div><b>Loading the 3D viewer…</b><br>If this stays, the model-viewer library could not be downloaded — the GLB can still be opened with the “GLB” button above.</div></div>
+        <div class="mv-fallback" aria-live="polite"><div><b>Loading the 3D viewer…</b><br>If the viewer is unavailable, use Download 3D to open the property model.</div></div>
         <div class="pip-lbl" id="pip-lbl" hidden>3D model seen from the video camera · t = <span id="pip-t">0.0</span> s</div>
         <video id="pip" controls muted playsinline hidden></video>
         <div class="mv-legend" id="mv-legend"><span><i style="background:#d92d20"></i>Detected</span><span><i style="background:#dc6803"></i>Needs review</span><span><i style="background:#1570ef"></i>Unknown</span></div>
       </div>
       <div class="help" id="mv-help">Drag to orbit, scroll to zoom, right-drag to pan. <b>Walk inside</b> shows the model from the exact camera of the video (play or scrub the small video).
-        <b>Coverage gaps</b>: red / amber patches were not inspectable. Numbered pins are findings — click one to fly to it.</div>
+        <b>Coverage gaps</b>: red / amber patches were not inspectable. Numbered pins are findings — click one to fly to it.</div></div>
     </section>
     <section class="panel">
       <div class="panel-head"><h2>Findings <span class="sub" id="f-count"></span></h2></div>
@@ -341,7 +346,7 @@
   </div>
 
   <section class="panel an-card" id="an-panel" style="margin-bottom:20px">
-    <div class="panel-head"><h2>Gemini property analysis</h2><span class="ai-badge"><svg width="12" height="12"><use href="#i-spark"/></svg>Summary · causes · action plan</span></div>
+    <div class="panel-head"><h2>Property assessment</h2><span class="ai-badge"><svg width="12" height="12"><use href="#i-spark"/></svg>Summary · causes · action plan</span></div>
     <div id="analysis"></div>
   </section>
 
@@ -351,20 +356,20 @@
       <div class="risk" id="risk"></div>
     </section>
     <section class="panel" id="ask-panel">
-      <div class="panel-head"><h2>Ask Gemini about this property</h2><span class="ai-badge"><svg width="12" height="12"><use href="#i-spark"/></svg>Underwriting assistant</span></div>
+      <div class="panel-head"><h2>Ask about this property</h2><span class="ai-badge"><svg width="12" height="12"><use href="#i-spark"/></svg>Underwriting assistant</span></div>
       <div class="md md-scroll" id="ai-summary" hidden></div>
       <div class="qa" id="qa"></div>
       <form class="ask-form" id="ask-form">
-        <input id="ask-q" placeholder="e.g. Which rooms were not fully inspected?" autocomplete="off" maxlength="500" aria-label="Question for Gemini">
+        <input id="ask-q" placeholder="e.g. Which rooms were not fully inspected?" autocomplete="off" maxlength="500" aria-label="Question about the property">
         <button id="ask-go" type="submit">Ask</button>
       </form>
-      <div class="sub" style="margin-top:8px">Gemini answers from this walkthrough's findings, coverage and risk assessment.</div>
+      <div class="sub" style="margin-top:8px">Answers are based on this walkthrough's findings, coverage and risk assessment.</div>
     </section>
   </div>
 
   <div class="row">
     <section class="panel">
-      <div class="panel-head"><h2>Coverage map</h2><span class="sub">what was covered, as the walk progressed</span></div>
+      <div class="panel-head"><h2>Coverage map</h2><span class="sub">mapped surfaces in this recording</span></div>
       <div class="tabs"><button class="on" data-v="live" type="button">Live replay</button><button data-v="final" type="button">Final coverage map</button></div>
       <video id="live" controls muted playsinline></video>
       <img id="final" class="map-img" alt="Final coverage map" hidden>
@@ -375,10 +380,10 @@
       </div>
     </section>
     <section class="panel">
-      <div class="panel-head"><h2>Coverage <span class="sub" id="tnow"></span></h2></div>
+      <div class="panel-head"><h2>Coverage of mapped surfaces <span class="sub" id="tnow"></span></h2></div>
       <div class="cards" id="cards"></div>
       <svg class="chart" id="chart" viewBox="0 0 1000 140" preserveAspectRatio="none" role="img" aria-label="Coverage over time"></svg>
-      <div class="sub" style="margin-top:6px">Coverage over the walk (amber = seen, green = inspectable, purple ticks = AI keyframes). The numbers follow the live replay while it plays.</div>
+      <div class="sub" style="margin-top:6px">Coverage over the walk (amber = seen, green = inspectable, purple ticks = selected frames). The numbers follow the live replay while it plays.</div>
       <h3 class="sec-h">Not covered yet — film these again</h3>
       <ul class="gaps" id="gaps"></ul>
     </section>
@@ -390,7 +395,7 @@
       <div class="tw"><table class="wide"><thead><tr><th>Surface</th><th class="num">Seen</th><th class="num">Inspectable</th><th class="num">AI</th></tr></thead><tbody id="surfaces"></tbody></table></div>
     </section>
     <section class="panel" id="vid-panel">
-      <div class="panel-head"><h2>Videos <span class="sub">original, depth, SLAM</span></h2></div>
+      <div class="panel-head"><h2>Videos <span class="sub">recording and mapped views</span></h2></div>
       <div class="tabs wrap" id="vid-tabs"></div>
       <video id="vid" controls muted playsinline></video>
     </section>
@@ -398,7 +403,7 @@
 
   <div id="slam-row" hidden>
     <section class="panel">
-      <div class="panel-head"><h2>SLAM maps <span class="sub">floor plan, occupancy, navigation</span></h2><span class="sub">Click the image to open it full size</span></div>
+      <div class="panel-head"><h2>Property maps <span class="sub">floor plan, occupancy, navigation</span></h2><span class="sub">Click the image to open it full size</span></div>
       <div class="tabs wrap" id="map-tabs"></div>
       <a id="map-link" target="_blank" rel="noopener"><img id="map-img" class="map-img plain" alt=""></a>
     </section>
@@ -508,7 +513,7 @@ function riskHtml(risk) {
       ${tile("Valuation impact", pctRange(val.impact_pct), valSub)}
       ${tile("Premium loading", loading == null ? "—" : `${loading > 0 ? "+" : ""}${loading}%`)}
       ${tile("Collateral risk", esc(mort.collateral_risk || "—"), retTxt ? "Repair retention: " + retTxt : "")}
-      ${tile("AI-inspected coverage", ev.coverage_pct != null ? `${ev.coverage_pct}%` : "—",
+      ${tile("inspected coverage", ev.coverage_pct != null ? `${ev.coverage_pct}%` : "—",
         ev.complete === false ? "incomplete — film the gaps again" : ev.complete ? "complete" : "")}
     </div>
     ${flags.length ? `<div class="iwarn">Evidence integrity: ${flags.map(esc).join(" · ")}</div>` : ""}
@@ -528,7 +533,7 @@ async function askW(e) {
   const q = $("ask-q").value.trim();
   if (!q || !W) return;
   const item = document.createElement("div");
-  item.innerHTML = `<div class="q">${esc(q)}</div><div class="a md"><span class="mini-spin"></span>Gemini is thinking…</div>`;
+  item.innerHTML = `<div class="q">${esc(q)}</div><div class="a md"><span class="mini-spin"></span>Reviewing evidence…</div>`;
   $("qa").appendChild(item);
   $("ask-q").value = ""; $("ask-q").disabled = true; $("ask-go").disabled = true;
   try {
@@ -537,21 +542,19 @@ async function askW(e) {
     const r = await fetch(`/api/v1/walkthrough/${encodeURIComponent(W.name)}/ask`, {method: "POST", headers, body: JSON.stringify({question: q})});
     let j = null; try { j = await r.json(); } catch { /* non-JSON body */ }
     if (!r.ok) {
-      let d = j && j.detail; if (d && typeof d !== "string") d = JSON.stringify(d);
-      throw new Error(r.status === 401 || r.status === 403 ? "API key required or invalid — enter it in the console sidebar, then reload."
-        : r.status === 502 ? "Gemini error: " + (d || "the model did not answer — try again.") : d || r.statusText || `HTTP ${r.status}`);
+      throw new Error("The answer is unavailable. Please try again.");
     }
     item.querySelector(".a").innerHTML = mdLite(j.answer || "(no answer)");
   } catch (err) { item.querySelector(".a").innerHTML = `<span class="err">${esc(err.message)}</span>`; }
   finally { $("ask-q").disabled = false; $("ask-go").disabled = false; $("ask-q").focus(); }
 }
 
-fetch("walkthrough.json", {cache: "no-store"}).then((r) => r.json()).then(init).catch((e) => { $("meta").textContent = "Cannot load walkthrough.json: " + e; });
+fetch("walkthrough.json", {cache: "no-store"}).then((r) => r.json()).then(init).catch((e) => { $("meta").textContent = "This walkthrough could not be opened. Reload to try again."; });
 
 function paintAnalysisW() {
   if (!window.renderAnalysis) { $("an-panel").hidden = true; return; }
   renderAnalysis($("analysis"), W.ai_analysis, {
-    emptyText: "No Gemini property analysis yet (the Gemini key was missing or the call failed).",
+    emptyText: "The property summary is not available yet.",
     onRegenerate: async () => {
       const headers = {};
       if (KEY) headers["X-API-Key"] = KEY;
@@ -570,9 +573,9 @@ function init(w) {
   for (const k of ["glb", "glb_gaps", "glb_inside"]) if (w.files[k]) w.files[k] += `?v=${v}`;
   (w.extras?.models || []).forEach((m) => { m.file += `?v=${v}`; });
   document.title = `${w.name} · Walkthrough · Property Inspection AI`;
-  $("title").textContent = w.name;
+  $("title").textContent = /^grade_[ABC]$/.test(w.name) ? "Sample walkthrough · Grade " + w.name.slice(-1) : w.name.replaceAll("_", " ");
   const c = w.coverage.overall;
-  $("meta").textContent = [w.mode === "lite" ? "Lite mode" : "Advanced mode", `${w.duration_s}s video`, `${w.slam_frames} SLAM frames`, `${w.keyframes.length} AI keyframes`,
+  $("meta").textContent = [w.mode === "lite" ? "Standard inspection" : w.mode === "check" ? "Coverage check" : "Detailed inspection", `${w.duration_s}s video`, `${w.slam_frames} mapped frames`, `${w.keyframes.length} selected frames`,
     w.property_id ? `property ${w.property_id}` : "", w.created_at ? fmtDate(w.created_at) : ""].filter(Boolean).join(" · ");
   const r = w.risk;
   if (r) {
@@ -594,15 +597,15 @@ function init(w) {
   const rc = (r && r.repair_cost) || {};
   const k1 = (k, val, s) => `<div class="k1"><div class="k">${k}</div><div class="v">${val}</div>${s ? `<div class="s">${s}</div>` : ""}</div>`;
   $("kstrip").innerHTML =
-    (r ? k1("Condition", `${esc(r.condition_score ?? "—")}<span class="sub"> / 100</span>`, w.defect_grade ? `rule score · ${esc(r.risk_level || "")} risk` : `Grade ${esc(r.grade || "?")} · ${esc(r.risk_level || "")} risk`) : "") +
-    k1("Inspectable coverage", `${c.inspectable_pct}%`, `seen ${c.seen_pct}% · AI ${c.inspected_pct ?? "—"}%`) +
+    (r ? k1("Condition", `${esc(r.condition_score ?? "—")}<span class="sub"> / 100</span>`, w.defect_grade ? `${esc(r.risk_level || "")} risk` : `Grade ${esc(r.grade || "?")} · ${esc(r.risk_level || "")} risk`) : "") +
+    k1("Inspectable coverage", `${c.inspectable_pct}%`, `seen ${c.seen_pct}% · inspected ${c.inspected_pct ?? "—"}%`) +
     k1("Findings", w.findings.length, `${w.findings.filter((f) => f.state === "DETECTED").length} detected · ${w.findings.filter((f) => f.state !== "DETECTED").length} to review`) +
-    k1("Floor area", `${area.toFixed(1)} m²`, w.rooms.map((x) => esc(x.name)).join(" · ")) +
+    k1("Mapped floor area", `${area.toFixed(1)} m²`, w.rooms.map((x) => esc(x.name)).join(" · ")) +
     (r ? k1("Repair cost", moneyRange(rc.low, rc.high, rc.currency), "estimate") : "") +
-    k1("Video", `${Math.round(w.duration_s)} s`, `${w.slam_frames} SLAM frames`);
+    k1("Video", `${Math.round(w.duration_s)} s`, `${w.slam_frames} mapped frames`);
   $("risk-panel").hidden = !r;
   if (r) $("risk").innerHTML = riskHtml(r); else $("ask-panel").style.gridColumn = "1 / -1";
-  if (w.ai_summary) { $("ai-summary").innerHTML = "<p class=\"lbl\">Gemini property summary</p>" + mdLite(w.ai_summary); $("ai-summary").hidden = false; }
+  if (w.ai_summary) { $("ai-summary").innerHTML = "<p class=\"lbl\">Property summary</p>" + mdLite(w.ai_summary); $("ai-summary").hidden = false; }
   paintAnalysisW();
   $("ask-form").onsubmit = askW;
   $("lnk-report").href = w.files.report; $("lnk-glb").href = w.files.glb; $("lnk-map").href = w.files.coverage_map;
@@ -615,7 +618,7 @@ function init(w) {
   const ex = w.extras || {models: [], maps: [], videos: [], keyframes: []};
   const gtabs = document.querySelector(".tabs button[data-g]").parentElement;
   gtabs.classList.add("wrap");
-  ex.models.forEach((m) => gtabs.insertAdjacentHTML("beforeend", `<button type="button" data-g="${esc(m.file)}">${esc(m.label)}</button>`));
+  ex.models.forEach((m) => gtabs.insertAdjacentHTML("beforeend", `<button type="button" data-g="${esc(m.file)}">${esc(displayLabel(m.label))}</button>`));
   if (ex.splat) {      // the photoreal model is the first tab and the one shown when the page opens
     gtabs.insertAdjacentHTML("beforeend", `<button type="button" data-g="${esc(w.files.glb)}" data-own="1">Simple box model</button>`);
     gtabs.insertAdjacentHTML("beforeend", `<a class="btn ghost" style="padding:4px 11px;font-size:13px" href="${esc(ex.splat.file)}" target="_blank" rel="noopener"
@@ -649,7 +652,7 @@ function init(w) {
     const m = location.hash.match(/inside=([\d.]+)/);
     if (m) { enterInside(); $("pip").currentTime = +m[1]; setCam(+m[1], true); }
   }
-  if (ex.splat && !inside) splatView(document.querySelector('.tabs button[data-g="glb"]'), {mode: "orbit", path: true, cov: false});
+
   extras(ex);
   $("rep").dataset.src = w.files.report;
   $("rep-box").addEventListener("toggle", () => { if ($("rep-box").open && !$("rep").src) $("rep").src = $("rep").dataset.src; });
@@ -663,7 +666,7 @@ function init(w) {
   $("f-count").textContent = w.findings.length ? `· ${w.findings.length}` : "";
   $("mv-legend").hidden = !w.findings.length;
   $("findings").innerHTML = w.findings.length ? w.findings.map((f) => `
-    <button type="button" class="fitem" data-n="${f.n}" aria-label="Finding ${f.n}: ${esc(f.component)} ${esc(f.defect)}, ${esc(LBL[f.state] || f.state)}. Show in 3D">
+    <button type="button" class="fitem" data-n="${f.n}" aria-label="Finding ${f.n}: ${esc(f.component)} ${esc(f.defect)}, ${esc(LBL[f.state] || f.state)}. View evidence">
       <span class="n ${esc(f.state)}">${f.n}</span>${f.crop ? `<img src="${esc(f.crop)}" alt="" loading="lazy">` : `<span></span>`}
       <span style="min-width:0"><span class="t">${esc(f.component)} · ${esc(f.defect)} <span class="pill ${esc(f.state)}">${esc(LBL[f.state] || f.state)}</span></span>
         <span class="d" style="display:block">${esc(f.description)}</span>
@@ -671,11 +674,21 @@ function init(w) {
         <span class="w" style="display:block">${esc(f.surface_label || "-")} · t = ${f.time_s}s · ${f.camera_distance_m ?? "?"} m from camera${f.sightings && f.sightings.length ? ` · seen in ${f.sightings.length + 1} keyframes, clearest view shown` : ""}</span>
         ${secondOpinion(f.validation)}</span>
     </button>`).join("")
-    : `<div class="empty">No visible defects confirmed in the AI keyframes.</div>`;
-  document.querySelectorAll(".fitem").forEach((el) => el.onclick = () => focusFinding(+el.dataset.n));
+    : `<div class="empty">No visible defects confirmed in the selected frames.</div>`;
+  document.querySelectorAll(".fitem").forEach(el => el.onclick = () => focusFinding(+el.dataset.n));
+  const first = w.findings.find(f => f.state === "DETECTED") || w.findings[0];
+  selectedFinding = first?.n;
+  const plan = floorPlan();
+  document.querySelector('[data-evidence="plan"]').hidden = !plan;
+  document.querySelector('[data-evidence="frame"]').hidden = !w.keyframes.some(k => k.image);
+  document.querySelectorAll("[data-evidence]").forEach(b => b.onclick = () => {
+    showEvidence(b.dataset.evidence);
+    if (selectedFinding != null && b.dataset.evidence === "spatial") focusFinding(selectedFinding);
+  });
+  showEvidence(location.hash.startsWith("#inside") ? "spatial" : w.keyframes.some(k => k.image) ? "frame" : plan ? "plan" : "spatial");
 
   $("gaps").innerHTML = w.gaps.length ? w.gaps.map((g) => `<li><b>${esc(g.label)}</b><span class="sub">${g.length_m ? `${g.length_m} m of wall` : `${g.uncovered_m2} m² not inspectable`}</span></li>`).join("")
-    : "<li>Everything was seen at inspection quality.</li>";
+    : "<li>All mapped surfaces were seen at inspection quality.</li>";
   $("surfaces").innerHTML = Object.values(w.coverage.by_group).map((s) =>
     `<tr><td>${esc(s.label)}</td><td class="num">${s.seen_pct}%</td><td class="num">${s.inspectable_pct}%</td><td class="num">${s.inspected_pct}%</td></tr>`).join("");
 }
@@ -683,12 +696,18 @@ function init(w) {
 function secondOpinion(v) {
   if (!v) return "";
   const ok = v.agrees === true, bad = v.agrees === false;
-  return `<span class="so ${ok ? "agree" : bad ? "dispute" : ""}">${ok ? "✔" : bad ? "✖" : "?"} Gemini second opinion: ` +
+  return `<span class="so ${ok ? "agree" : bad ? "dispute" : ""}">${ok ? "✔" : bad ? "✖" : "?"} Evidence review: ` +
     `<b>${ok ? "agrees" : bad ? "disputes" : "inconclusive"}</b>${v.alternative && bad ? ` (${esc(v.alternative)})` : ""}</span>`;
 }
 
+function displayLabel(label) {
+  return String(label).replace(/Depth \(Depth Anything 3\)/gi, "Depth view")
+    .replace(/SLAM tracking diagnostic/gi, "Camera tracking").replace(/SLAM model \(point layers \+ mesh\)/gi, "Mapped surfaces")
+    .replace(/SLAM model/gi, "Mapped surfaces").replace(/ \(splat\)/gi, "");
+}
+
 function tabbed(tabsEl, items, show) {
-  tabsEl.innerHTML = items.map((x, i) => `<button type="button" class="${i ? "" : "on"}" data-i="${i}">${esc(x.label)}</button>`).join("");
+  tabsEl.innerHTML = items.map((x, i) => `<button type="button" class="${i ? "" : "on"}" data-i="${i}">${esc(displayLabel(x.label))}</button>`).join("");
   tabsEl.querySelectorAll("button").forEach((b) => b.onclick = () => {
     tabsEl.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
     show(items[+b.dataset.i]);
@@ -700,7 +719,7 @@ function extras(ex) {
   if (ex.maps.length) $("slam-row").hidden = false;
   tabbed($("vid-tabs"), ex.videos, (v) => { $("vid").src = v.file; });
   if (!ex.videos.length) $("vid-panel").hidden = true;
-  tabbed($("map-tabs"), ex.maps, (m) => { $("map-img").src = m.file; $("map-img").alt = m.label; $("map-link").href = m.file; });
+  tabbed($("map-tabs"), ex.maps, (m) => { $("map-img").src = m.file; $("map-img").alt = displayLabel(m.label); $("map-link").href = m.file; });
   if (!ex.keyframes.length) return;
   $("kf-panel").hidden = false;
   const ok = ex.keyframes.filter((k) => k.status === "done").length;
@@ -721,7 +740,7 @@ function extras(ex) {
       : k.n_review ? `<span class="pill NEEDS_REVIEW">${k.n_review} to review</span>` : `<span class="pill ok">no defects</span>`;
     return `<div class="kf"><a href="${esc(img)}" target="_blank" rel="noopener"><img src="${esc(img)}" alt="Keyframe at ${k.time_s}s" loading="lazy"></a>
       <div class="cap"><div class="r1"><b>t = ${k.time_s}s</b>${pill}</div>
-      <div class="sub">${esc(k.inspection_id)}${k.room ? " · " + esc(k.room) : ""}${k.error ? " · " + esc(k.error) : ""}</div>
+      <div class="sub">${esc(k.inspection_id)}${k.room ? " · " + esc(k.room) : ""}${k.error ? " · Frame unavailable" : ""}</div>
       ${k.status === "done" ? `<a href="${esc(k.report)}" target="_blank" rel="noopener">Frame report ↗</a>` : ""}</div></div>`;
   }).join("");
   };
@@ -763,7 +782,7 @@ function showSplat(on) {
     $("mv-legend").hidden = !W.findings.length;
     MV_HELP().innerHTML = `The model is built from the video itself. <b>Walk inside</b> replays the walk with the real HD video frames placed in the 3D scene;
       stop it (or move the slider) and drag to look around from that spot. <b>Look around</b>: scroll or W / S to walk, double-click to step towards a place.
-      <b>Dollhouse</b> and <b>Top</b> show the room from outside with the ceiling removed; <b>Camera path</b> and <b>Coverage gaps</b> can be switched on in any view.
+      <b>Dollhouse</b> and <b>Top</b> show the mapped space from outside with the ceiling removed; <b>Camera path</b> and <b>Coverage gaps</b> can be switched on in any view.
       Surfaces the video never showed are filled in from the room model${sp.inferred_gaussians ? " (plain, inferred)" : ""}. Numbered pins are findings.`;
   } else MV_HELP().innerHTML = mvHelp0;
 }
@@ -794,7 +813,7 @@ function setupModel(w) {
     b.type = "button";
     b.className = `hotspot ${f.state}`; b.slot = `hotspot-${f.n}`;
     b.dataset.position = `${tip[0]}m ${tip[1]}m ${tip[2]}m`; b.dataset.normal = `${n[0]}m ${n[1]}m ${n[2]}m`;
-    const so = f.validation ? (f.validation.agrees === true ? " · Gemini agrees" : f.validation.agrees === false ? " · Gemini disputes" : "") : "";
+    const so = f.validation ? (f.validation.agrees === true ? " · Review agrees" : f.validation.agrees === false ? " · Review disputes" : "") : "";
     const tipTxt = `${f.component} · ${f.defect} · ${LBL[f.state] || f.state}${so}`;
     b.setAttribute("aria-label", `Finding ${f.n}: ${tipTxt}`);
     b.innerHTML = `${f.n}<span class="tip">${esc(tipTxt)}</span>`;
@@ -851,7 +870,43 @@ function setCam(t, jump) {
 }
 
 // Fly to a finding: target the defect point on the surface (f.xyz), camera placed along the surface normal so it looks at it head-on.
+let evidenceView, selectedFinding, openedSpatial = false;
+function floorPlan() {
+  return W.extras?.maps?.find(m => /floor.plan/i.test(m.file));
+}
+function showEvidence(view) {
+  if (view === "spatial" && !openedSpatial) {
+    openedSpatial = true;
+    if (W.extras?.splat && !inside) document.querySelector('.tabs button[data-g="glb"]').click();
+  }
+  evidenceView = view;
+  const f = W.findings.find(f => f.n === selectedFinding);
+  const k = f ? W.keyframes.find(k => k.inspection_id === f.inspection_id) : W.keyframes[0];
+  const src = view === "plan" ? floorPlan()?.file : k?.image || f?.crop;
+  const caption = view === "plan" ? "Mapped floor plan" : f ? f.component + " · " + f.defect + " · " + f.time_s + " s" : "Recorded walkthrough frame";
+  $("source-frame").hidden = view === "spatial";
+  $("spatial-view").hidden = view !== "spatial";
+  document.querySelectorAll("[data-evidence]").forEach(b => b.setAttribute("aria-pressed", b.dataset.evidence === view));
+  const image = $("evidence-image");
+  image.hidden = !src; if (src) image.src = src;
+  image.alt = caption; $("evidence-caption").textContent = src ? caption : "No recorded image is available for this finding.";
+  document.querySelectorAll(".inline-evidence").forEach(el => el.remove());
+  document.querySelectorAll(".fitem").forEach(el => {
+    const active = +el.dataset.n === selectedFinding;
+    el.classList.toggle("sel", active); el.setAttribute("aria-pressed", active);
+    if (active && src && view === "frame") {
+      const copy = $("source-frame").cloneNode(true);
+      copy.className += " inline-evidence"; copy.removeAttribute("id");
+      copy.querySelectorAll("[id]").forEach(node => node.removeAttribute("id"));
+      el.after(copy);
+    }
+  });
+}
+
 function focusFinding(n) {
+  selectedFinding = n;
+  if (evidenceView !== "spatial") { showEvidence("frame"); return; }
+  showEvidence("spatial");
   if (splatOn && $("splat-frame")) {            // stay in the photoreal model and walk to the finding there
     $("splat-frame").contentWindow.postMessage({type: "focus-finding", n}, "*");
     document.querySelectorAll(".fitem").forEach((el) => el.classList.toggle("sel", +el.dataset.n === n));
@@ -879,7 +934,7 @@ function focusFinding(n) {
 function cards(cov, t) {
   const k = cov.by_kind, o = cov.overall;
   const card = (name, s) => `<div class="card"><div class="k">${name}</div><div class="v">${s.inspectable_pct}%</div>
-    <div class="sub">inspectable · seen ${s.seen_pct}%${s.inspected_pct !== undefined ? ` · AI ${s.inspected_pct}%` : ""}</div>
+    <div class="sub">inspectable · seen ${s.seen_pct}%${s.inspected_pct !== undefined ? ` · inspected ${s.inspected_pct}%` : ""}</div>
     <div class="bar"><i class="s" style="width:${s.seen_pct}%"></i><i class="g" style="width:${s.inspectable_pct}%"></i></div></div>`;
   $("cards").innerHTML = card("Overall", o) + card("Walls", k.walls) + card("Floor", k.floor) + card("Ceiling", k.ceiling);
   $("tnow").textContent = t === null ? "· end of walk" : `· at t = ${t.toFixed(1)} s`;

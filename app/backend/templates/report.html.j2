@@ -62,12 +62,13 @@
   ol.plan { margin:4px 0; padding-left:20px; } ol.plan li { margin:3px 0; }
   @media print { main { padding: 0; } .issue, section.room { break-inside: avoid; } }
   @media (max-width: 600px) { .issue { grid-template-columns: 1fr; } .issue img { width: 100%; height: auto; } dl { grid-template-columns: 1fr; } }
+{% include "report-style.css.j2" %}
 </style>
 </head>
 {% macro aibox(a, heading) %}{% if a %}
 <div class="ai">
   <h3>{{ heading }}</h3>
-  <div class="by">Written by {{ a.model or 'Gemini' }} · {{ a.generated_at }} · explains, but does not change, the rule-engine results</div>
+  <div class="by">Inspection summary · {{ a.generated_at }}</div>
   {% if a.headline %}<div class="headline">{{ a.headline }}</div>{% endif %}
   <p>{{ a.executive_summary }}</p>
   {% if a.condition_overview %}<h4>Condition</h4><p>{{ a.condition_overview }}</p>{% endif %}
@@ -113,8 +114,8 @@
 {% endif %}{% endmacro %}
 <body>
 <main>
-<header class="doc">
-  <h1>{{ title | upper }}</h1>
+<header class="doc"><button class="print-action" onclick="window.print()">Print or save PDF</button>
+  <h1>{{ title }}</h1>
   <div class="meta">
     <div>Property ID: <b>{{ property_id or '-' }}</b></div>
     <div>Generated: <b>{{ generated }}</b></div>
@@ -124,7 +125,7 @@
     <div>Detected / Needs review: <b>{{ n_det.v }} / {{ n_det.r }}</b></div>
   </div>
 </header>
-{{ aibox(analysis, "Gemini property analysis") }}
+{{ aibox(analysis, "Property assessment") }}
 {{ riskbox(property_risk, "Property risk & valuation (all images)") }}
 {% for b in blocks %}{% set ins = b.ins %}
 <section class="room">
@@ -132,9 +133,9 @@
   <div class="sub">Inspection {{ ins.inspection_id }} · {{ ins.created_at.strftime('%Y-%m-%d %H:%M') }} · source: {{ ins.source_image }}</div>
   {% if ins.image_quality and ins.image_quality.warnings %}<div class="warn"><b>Image quality:</b> {{ ins.image_quality.warnings | join(' ') }}</div>{% endif %}
   {% if b.annotated %}<img class="annot" src="{{ b.annotated }}" alt="Annotated inspection image">{% endif %}
-  {{ aibox(ins.ai_analysis, "Gemini analysis") }}
+  {{ aibox(ins.ai_analysis, "Inspection summary") }}
   {{ riskbox(ins.risk, "Risk & valuation") }}
-  {% if ins.ai_summary %}<div class="risk"><h3>Gemini underwriter summary</h3><div style="white-space:pre-wrap">{{ ins.ai_summary }}</div></div>{% endif %}
+  {% if ins.ai_summary %}<div class="risk"><h3>Underwriter summary</h3><div style="white-space:pre-wrap">{{ ins.ai_summary }}</div></div>{% endif %}
 
   <h3>Detected issues</h3>
   {% set active = ins.detections | rejectattr('state', 'equalto', S.NOT_DETECTED) | list %}
@@ -180,8 +181,7 @@
 
 <footer>
   {{ blocks[0].ins.disclaimer if blocks else '' }}<br>
-  {% if blocks %}Models: {{ blocks[0].ins.options.get('models', {}).get('localization', '') }} (localization),
-  {{ blocks[0].ins.options.get('models', {}).get('verification', '') }} (verification).{% endif %}
+
 </footer>
 </main>
 </body>
