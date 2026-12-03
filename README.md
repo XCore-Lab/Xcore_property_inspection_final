@@ -136,6 +136,9 @@ General-purpose detectors are trained on everyday objects like cars, people and 
 - **Data-efficient.** It adapts well from small datasets, which matters because defect images are rare and costly to label.
 - **Lightweight to train.** It can be fine-tuned on a laptop-class GPU, with no large compute cluster needed.
 
+> 📦 *Training code and results:*
+> [xcore_paligemma2_defect_finetune](https://github.com/janithaDassanayake/xcore_paligemma2_defect_finetune)
+
 
 
 ### How PaliGemma 2 detects
